@@ -3,11 +3,13 @@
 import { getIndustry, type IndustryProfile } from './data/industries.ts';
 import { PLACEMENTS, type PlacementId } from './data/placements.ts';
 import { DESIGN_STYLES } from './data/styles.ts';
+import { backgroundSentence, gradeFor, lookAllowed, LOOK_MODES, type GradeParams } from './data/looks.ts';
+import { applyMetricOverrides, type PhotoAnalyzer } from './photo-critique.ts';
 import { runDeterministicChecks, type CheckResult, type RenderedVariant } from './checks.ts';
 import { buildPrompt } from './prompt-builder.ts';
 import type { ImageModelProvider, ProviderUsage, TextModelProvider } from './providers/types.ts';
 import { approvalRoute, checkAssetSpec, checkConcepts, checkSimilarity, type ApprovalRoute, type RecentConcept, type Violation } from './rules.ts';
-import { parseModelJson, validatePhase, type AssetSpec, type Channel, type Phase, type PhaseABrief, type PhaseBStrategy, type PhaseCConcepts, type PhaseDSpec, type PhaseECheck, type PhaseOutputs } from './schemas.ts';
+import { parseModelJson, validatePhase, type AssetSpec, type Channel, type LookEmphasis, type LookMode, type Phase, type PhaseABrief, type PhaseBStrategy, type PhaseCConcepts, type PhaseDSpec, type PhaseECheck, type PhaseOutputs } from './schemas.ts';
 
 export interface CreativeContext {
   workspaceId: string;
@@ -25,7 +27,7 @@ export interface CreativeContext {
 
 export interface Renderer {
   /** Composes background + product photo + template text/price/logo layers. background=null → template only. */
-  render(asset: AssetSpec, background: { mimeType: string; base64: string } | null, ctx: CreativeContext): Promise<{ variant: RenderedVariant; image: { mimeType: string; base64: string } }>;
+  render(asset: AssetSpec, background: { mimeType: string; base64: string } | null, ctx: CreativeContext, options?: { grade: GradeParams }): Promise<{ variant: RenderedVariant; image: { mimeType: string; base64: string } }>;
 }
 
 export interface Deps { text: TextModelProvider; image: ImageModelProvider; renderer: Renderer; variantsPerAsset?: number; maxRegenerations?: number }
@@ -70,6 +72,7 @@ export function phaseContext(ctx: CreativeContext, industry: IndustryProfile, ex
     },
     allowed_styles: DESIGN_STYLES.filter((s) => s.id !== industry.avoidStyle).map((s) => ({ id: s.id, name: s.technicalName, visual: s.visual, caution: s.caution })),
     placements: ctx.channels.map((c) => PLACEMENTS[c]),
+    allowed_looks: LOOK_MODES.filter((l) => lookAllowed(l.id, ctx.industryId)).map((l) => l.id),
     ...extra,
   };
 }
@@ -145,6 +148,8 @@ export interface VariantResult {
   placement: PlacementId;
   status: 'passed' | 'template_fallback' | 'human_review' | 'budget_stopped';
   source: 'ai_background' | 'template';
+  look: LookMode;
+  lookEmphasis: LookEmphasis | null;
   attempts: number;
   variant?: RenderedVariant;
   image?: { mimeType: string; base64: string };
@@ -159,17 +164,32 @@ export interface ProduceResult {
   cost: CostTracker;
 }
 
+/** The client's choice in the picker. The look defaults to what the concept proposed. */
+export interface ClientChoice { look?: LookMode; lookEmphasis?: LookEmphasis | null }
+
+export interface LookSetting { look: LookMode; emphasis: LookEmphasis | null; grade: GradeParams; sentence: string }
+
+export function resolveLook(proposed: { look: LookMode; look_emphasis: LookEmphasis | null }, choice: ClientChoice, industryId: number): LookSetting {
+  let look = choice.look ?? proposed.look;
+  let emphasis = choice.look !== undefined ? (choice.lookEmphasis ?? null) : proposed.look_emphasis;
+  if (choice.look !== undefined && !lookAllowed(look, industryId)) throw new Error(`Pamja "${look}" nuk ofrohet për këtë industri.`);
+  if (!lookAllowed(look, industryId)) { look = 'natural'; emphasis = null; } // model proposal that slipped through review
+  if (look !== 'hybrid') emphasis = null;
+  return { look, emphasis, grade: gradeFor(look, emphasis), sentence: backgroundSentence(look, emphasis) };
+}
+
 /** Phase D, generation and phase E for the concept the client picked. */
 export async function produceCreatives(
-  plan: Extract<PlanResult, { status: 'awaiting_choice' }>, conceptIndex: number, ctx: CreativeContext, deps: Deps,
+  plan: Extract<PlanResult, { status: 'awaiting_choice' }>, conceptIndex: number, ctx: CreativeContext, deps: Deps, choice: ClientChoice = {},
 ): Promise<ProduceResult> {
   const industry = getIndustry(ctx.industryId)!;
   const concept = plan.concepts.output.concepts[conceptIndex];
   if (!concept) throw new Error(`Koncepti ${conceptIndex} nuk ekziston.`);
+  const lookSetting = resolveLook(concept, choice, ctx.industryId);
   const cost = plan.cost;
   const approvedPrices = [...(ctx.offer?.approvedPrices ?? []), ...ctx.catalog.map((c) => c.price).filter((p): p is string => !!p)];
   const facts = [...ctx.brandBrain.facts, ctx.offer?.description ?? '', ctx.offer?.terms ?? ''].join(' ');
-  const base = phaseContext(ctx, industry, { brief: plan.brief.output, strategy: plan.strategy.output, chosen_concept: concept });
+  const base = phaseContext(ctx, industry, { brief: plan.brief.output, strategy: plan.strategy.output, chosen_concept: { ...concept, look: lookSetting.look, look_emphasis: lookSetting.emphasis } });
 
   const spec = await runPhase('D', base, 'Krijo specifikimin për konceptin e zgjedhur.', deps, cost, (d: PhaseDSpec) =>
     d.assets.flatMap((a, i) => checkAssetSpec(a, approvedPrices, facts, i)));
@@ -181,10 +201,10 @@ export async function produceCreatives(
   for (const [assetIndex, asset] of spec.output.assets.entries()) {
     for (let n = 0; n < perAsset; n++) {
       try {
-        variants.push(await produceOne(asset, assetIndex, base, ctx, deps, cost, approvedPrices, maxRegen));
+        variants.push(await produceOne(asset, assetIndex, base, ctx, deps, cost, approvedPrices, maxRegen, lookSetting));
       } catch (err) {
         if (err instanceof BudgetExceeded) {
-          variants.push({ assetIndex, placement: asset.placement, status: 'budget_stopped', source: 'template', attempts: 0, checks: [{ name: 'budget', pass: false, reason: err.message }] });
+          variants.push({ assetIndex, placement: asset.placement, status: 'budget_stopped', source: 'template', look: lookSetting.look, lookEmphasis: lookSetting.emphasis, attempts: 0, checks: [{ name: 'budget', pass: false, reason: err.message }] });
           return { spec, variants, approval: 'human', cost };
         }
         throw err;
@@ -198,16 +218,19 @@ export async function produceCreatives(
 
 async function produceOne(
   asset: AssetSpec, assetIndex: number, base: Record<string, unknown>, ctx: CreativeContext, deps: Deps, cost: CostTracker,
-  approvedPrices: string[], maxRegen: number,
+  approvedPrices: string[], maxRegen: number, look: LookSetting,
 ): Promise<VariantResult> {
+  const lookFields = { look: look.look, lookEmphasis: look.emphasis };
+  const renderOpts = { grade: look.grade };
   let reasons: string[] = [];
   let last: { checks: CheckResult[]; modelCheck?: PhaseECheck } = { checks: [] };
   for (let attempt = 1; attempt <= 1 + maxRegen; attempt++) {
     cost.ensure('gjenerimi i sfondit');
-    const prompt = reasons.length ? `${asset.layers.background_prompt}\n\nShmang: ${reasons.join('; ')}` : asset.layers.background_prompt;
+    const scene = `${asset.layers.background_prompt}\n\n${look.sentence}`;
+    const prompt = reasons.length ? `${scene}\n\nShmang: ${reasons.join('; ')}` : scene;
     const bg = await deps.image.generateBackground({ prompt, ratio: asset.ratio });
     cost.add(`sfondi ${asset.placement} (prova ${attempt})`, bg.usage);
-    const { variant, image } = await deps.renderer.render(asset, bg, ctx);
+    const { variant, image } = await deps.renderer.render(asset, bg, ctx, renderOpts);
     const checks = runDeterministicChecks(variant, { approvedPrices, forbiddenWords: ctx.brandBrain.forbiddenWords });
     const failedCode = checks.filter((c) => !c.pass);
     let modelCheck: PhaseECheck | undefined;
@@ -217,13 +240,41 @@ async function produceOne(
     }
     last = { checks, modelCheck };
     if (failedCode.length === 0 && modelCheck?.overall_pass) {
-      return { assetIndex, placement: asset.placement, status: 'passed', source: 'ai_background', attempts: attempt, variant, image, checks, modelCheck };
+      return { assetIndex, placement: asset.placement, status: 'passed', source: 'ai_background', ...lookFields, attempts: attempt, variant, image, checks, modelCheck };
     }
     reasons = [...failedCode.map((c) => c.reason), ...(modelCheck?.checks.filter((c) => !c.pass).map((c) => c.reason) ?? [])];
   }
   // Fallback: template only (no AI background), deterministic checks only.
-  const { variant, image } = await deps.renderer.render(asset, null, ctx);
+  const { variant, image } = await deps.renderer.render(asset, null, ctx, renderOpts);
   const checks = runDeterministicChecks(variant, { approvedPrices, forbiddenWords: ctx.brandBrain.forbiddenWords });
   const ok = checks.every((c) => c.pass);
-  return { assetIndex, placement: asset.placement, status: ok ? 'template_fallback' : 'human_review', source: 'template', attempts: 1 + maxRegen, variant, image, checks: ok ? checks : [...last.checks, ...checks], modelCheck: last.modelCheck };
+  return { assetIndex, placement: asset.placement, status: ok ? 'template_fallback' : 'human_review', source: 'template', ...lookFields, attempts: 1 + maxRegen, variant, image, checks: ok ? checks : [...last.checks, ...checks], modelCheck: last.modelCheck };
+}
+
+export interface CritiqueRequest {
+  image: { mimeType: string; base64: string };
+  placement: PlacementId;
+  objective: string;
+  language?: 'sq' | 'en' | 'sr';
+  maxCostEur: number;
+}
+
+/**
+ * "Vlerëso fotografinë" (phase F): the model critiques the photo, then measured
+ * resolution, sharpness and exposure override its verdict where they are stricter.
+ */
+export async function critiquePhoto(req: CritiqueRequest, ctx: Pick<CreativeContext, 'industryId'>, deps: { text: TextModelProvider; analyzer: PhotoAnalyzer }) {
+  const industry = getIndustry(ctx.industryId);
+  if (!industry) throw new Error(`Industria ${ctx.industryId} nuk ekziston.`);
+  const cost = new CostTracker(req.maxCostEur);
+  const metrics = await deps.analyzer.analyze(req.image);
+  const context = {
+    industry: { name: industry.nameSq, caution: industry.caution },
+    objective: req.objective,
+    placement: PLACEMENTS[req.placement],
+    language: req.language ?? 'sq',
+    measured: metrics,
+  };
+  const run = await runPhase('F', context, 'Vlerëso këtë fotografi.', { text: deps.text } as Deps, cost, () => [], [req.image]);
+  return { critique: applyMetricOverrides(run.output, metrics, req.placement), metrics, attempts: run.attempts, promptVersion: run.promptVersion, cost };
 }

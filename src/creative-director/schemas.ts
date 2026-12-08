@@ -27,10 +27,17 @@ export interface PhaseBStrategy {
   key_message: string;
   proof: { text: string; source: 'brand_brain' | 'offer' | 'catalog' }[];
   tone: string;
+  /** Feeling the asset should leave (one or two words). */
+  emotion: string;
+  /** What the image must show to make the message believable: a real detail from the business's photos or facts. */
+  visual_proof: string;
   kpi: string;
   confidence: number;
   review_required: boolean;
 }
+
+export type LookMode = 'natural' | 'punchy' | 'hybrid';
+export type LookEmphasis = 'color' | 'contrast' | 'light' | 'background';
 
 export interface Concept {
   name: string;
@@ -41,6 +48,9 @@ export interface Concept {
   headline: string;
   cta: string;
   risk: string;
+  /** Proposed look; the client can change it. Code validates it per industry. */
+  look: LookMode;
+  look_emphasis: LookEmphasis | null;
 }
 export interface PhaseCConcepts { concepts: Concept[]; confidence: number; review_required: boolean }
 
@@ -61,6 +71,20 @@ export interface PhaseECheck {
   policy_flags: string[];
   overall_pass: boolean;
   action: EAction;
+  confidence: number;
+}
+
+export type PhotoVerdict = 'yes' | 'after_auto_fix' | 'reshoot_recommended';
+export type AutoFix = 'exposure' | 'white_balance' | 'straighten' | 'crop' | 'background_cleanup' | 'background_replace';
+
+/** Photo critique for the business owner ("Vlerëso fotografinë"). */
+export interface PhaseFCritique {
+  usable_as_is: PhotoVerdict;
+  auto_fixable: AutoFix[];
+  top_fixes: { issue: string; action: string }[];
+  reshoot_tips: string[];
+  strengths: string;
+  integrity_notes: string[];
   confidence: number;
 }
 
@@ -104,6 +128,15 @@ const CHANNELS = ['meta_feed', 'meta_story', 'meta_reel', 'tiktok'] as const;
 const HOOKS = ['problem', 'result', 'curiosity', 'question', 'demo', 'comparison', 'myth', 'story', 'testimonial', 'offer'] as const;
 const ROLES = ['hook', 'headline', 'benefit', 'price', 'cta'] as const;
 const ACTIONS = ['approve_queue', 'regenerate', 'template_fallback', 'human_review'] as const;
+const LOOKS = ['natural', 'punchy', 'hybrid'] as const;
+const EMPHASES = ['color', 'contrast', 'light', 'background'] as const;
+export const AUTO_FIXES = ['exposure', 'white_balance', 'straighten', 'crop', 'background_cleanup', 'background_replace'] as const;
+const nullable = (c: Check): Check => (v, p, e) => { if (v !== null) c(v, p, e); };
+const maxLen = (n: number): Check => (v, p, e) => {
+  if (typeof v !== 'string') return void e.push(`${p}: duhet string`);
+  if (v.trim().length === 0) e.push(`${p}: shumë i shkurtër`);
+  if ([...v].length > n) e.push(`${p}: maksimumi ${n} karaktere`);
+};
 const meta = { confidence: num(0, 1), review_required: bool };
 
 export const SCHEMAS = {
@@ -121,12 +154,13 @@ export const SCHEMAS = {
   B: obj({
     communication_problem: str({ min: 1 }), insight: str({ min: 1 }), key_message: str({ min: 1 }),
     proof: arr(obj({ text: str({ min: 1 }), source: oneOf(['brand_brain', 'offer', 'catalog']) })),
-    tone: str({ min: 1 }), kpi: str({ min: 1 }), ...meta,
+    tone: str({ min: 1 }), emotion: str({ min: 1 }), visual_proof: str({ min: 1 }), kpi: str({ min: 1 }), ...meta,
   }),
   C: obj({
     concepts: arr(obj({
       name: str({ min: 1 }), style_id: int(1, 14), hook_type: oneOf(HOOKS), rationale: str({ min: 1 }),
       hook: str({ min: 1 }), headline: str({ min: 1 }), cta: str({ min: 1 }), risk: str(),
+      look: oneOf(LOOKS), look_emphasis: nullable(oneOf(EMPHASES)),
     }), { min: 1, max: 3 }),
     ...meta,
   }),
@@ -147,10 +181,19 @@ export const SCHEMAS = {
     checks: arr(obj({ name: str({ min: 1 }), pass: bool, reason: str() }), { min: 1 }),
     policy_flags: arr(str()), overall_pass: bool, action: oneOf(ACTIONS), confidence: num(0, 1),
   }),
+  F: obj({
+    usable_as_is: oneOf(['yes', 'after_auto_fix', 'reshoot_recommended']),
+    auto_fixable: arr(oneOf(AUTO_FIXES)),
+    top_fixes: arr(obj({ issue: maxLen(160), action: maxLen(160) }), { max: 3 }),
+    reshoot_tips: arr(maxLen(160), { max: 3 }),
+    strengths: maxLen(200),
+    integrity_notes: arr(maxLen(160), { max: 3 }),
+    confidence: num(0, 1),
+  }),
 } as const;
 
 export type Phase = keyof typeof SCHEMAS;
-export interface PhaseOutputs { A: PhaseABrief; B: PhaseBStrategy; C: PhaseCConcepts; D: PhaseDSpec; E: PhaseECheck }
+export interface PhaseOutputs { A: PhaseABrief; B: PhaseBStrategy; C: PhaseCConcepts; D: PhaseDSpec; E: PhaseECheck; F: PhaseFCritique }
 
 export function validatePhase<P extends Phase>(phase: P, value: unknown): Result<PhaseOutputs[P]> {
   const errors: string[] = [];

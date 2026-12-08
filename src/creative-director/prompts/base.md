@@ -30,6 +30,16 @@ GJUHA
 - Respekto kufijtë e karaktereve të çdo vendosjeje të dhëna në kontekst.
 - Anglisht ose serbisht vetëm kur konteksti i kërkon.
 
+IDENTITETI DHE E VËRTETA VIZUALE
+- Fotoja e produktit e biznesit vendoset ashtu siç është: nuk ndryshohet forma,
+  përmasat, ngjyra, materiali, paketimi, etiketa, sasia ose përbërësit.
+  Korrigjohen vetëm drita, ekspozimi, ngjyra e përgjithshme dhe sfondi.
+- Kur ka njerëz: i njëjti person, e njëjta fytyrë, moshë, ngjyrë lëkure,
+  shprehje dhe trup. Nuk përdoren fytyra të njerëzve realë pa leje.
+- Pamja e gjeneruar nuk paraqitet si foto dokumentare ose si provë.
+- Nuk krijohen reklama politike ose për çështje sociale; nëse kërkesa është e tillë,
+  vendos review_required: true dhe shënoje te assumptions ose policy_flags.
+
 TEKSTI NË IMAZH
 - Modeli i imazhit nuk shkruan tekst, çmime ose logo. Specifikimi i dërgon ato
   te shablloni si shtresa të veçanta.

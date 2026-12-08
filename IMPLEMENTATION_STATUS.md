@@ -18,6 +18,19 @@ Last updated: 2026-12-08
 | 9 Real-business run | ⬜ | Needs a server with network, a Gemini key and a renderer. |
 | 10 Docs | ✅ | README, this file, TEST_REPORT.md, .env.example. |
 
+## Photographer master prompt integration (2026-12-08)
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| Look modes natural / punchy / hybrid | ✅ code, 🟡 pixels | Data, rules per industry, client override, scene sentence, grade params passed to `Renderer`. Applying the grade to pixels waits for the renderer. Grade values are initial and must be calibrated. |
+| Phase B emotion + visual proof | ✅ | Schema + prompt. |
+| Product / person identity, no political ads | ✅ prompt, 🟡 checks | Base, D and E prompts. A pixel colour-drift check inside the product mask needs the renderer. |
+| Phase F "Vlerëso fotografinë" | ✅ code, ⬜ analyzer | `critiquePhoto` + metric overrides tested with a fixed analyzer. `PhotoAnalyzer` (Sharp stats + Laplacian) not implemented; thresholds initial. No table for stored critiques yet (needs the app's credit ledger). |
+| DB: look on `style_choices` | ✅ | Migration `20261208000002`, SQL test. |
+| Prompt version | ✅ | `2026-12-08.2`. |
+
+Design notes and the audit of the source prompt: project doc `claude/prompts/creative.director_v1.md`.
+
 ## Not done / known limitations
 
 - **Gemini adapter not called live.** The build environment has no outbound network. It follows Google's public REST shape; verify with a real key. Model names are configuration (`.env`).
@@ -27,6 +40,7 @@ Last updated: 2026-12-08
 - Albanian spelling check is a word list for missing ë/ç, not a full spell checker.
 - The "unsupported numbers" rule is a heuristic and will need tuning on real copy.
 - No web app, auth flow, job worker or Meta/TikTok publishing yet.
+- **The repository is public** while the prompts are meant to be private platform IP (spec 4.0 §03). Make the repository private, or move prompts to the server-side prompt registry, before real prompts are tuned here.
 
 ## Owner decisions needed
 

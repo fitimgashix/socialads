@@ -3,6 +3,7 @@
 import { getIndustry, type IndustryProfile, type RiskLevel } from './data/industries.ts';
 import { PLACEMENTS, type PlacementId } from './data/placements.ts';
 import { getStyle } from './data/styles.ts';
+import { lookAllowed } from './data/looks.ts';
 import type { AssetSpec, Concept } from './schemas.ts';
 
 export interface Violation { code: string; message: string; path?: string }
@@ -34,6 +35,8 @@ export function checkConcepts(concepts: Concept[], industryId: number, placement
   concepts.forEach((c, i) => {
     out.push(...checkStyleAllowed(c.style_id, industry, `concepts[${i}].style_id`));
     if ([...c.hook].length > limit) out.push({ code: 'length_hook', message: `Hook-u ka ${[...c.hook].length} karaktere (maks. ${limit}).`, path: `concepts[${i}].hook` });
+    if (!lookAllowed(c.look, industryId)) out.push({ code: 'look_not_allowed', message: `Pamja "${c.look}" nuk ofrohet për industrinë "${industry.nameSq}".`, path: `concepts[${i}].look` });
+    if ((c.look === 'hybrid') !== (c.look_emphasis !== null)) out.push({ code: 'look_emphasis', message: 'look_emphasis vendoset vetëm (dhe gjithmonë) te pamja hybrid.', path: `concepts[${i}].look_emphasis` });
     if ([...c.headline].length > hLimit) out.push({ code: 'length_headline', message: `Titulli ka ${[...c.headline].length} karaktere (maks. ${hLimit}).`, path: `concepts[${i}].headline` });
   });
   return out;

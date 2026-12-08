@@ -4,7 +4,9 @@ Run on 2026-12-08 in the build environment (Node 22.23, PostgreSQL 16.15). Provi
 
 ## TypeScript — `npm test`
 
-28 tests, 28 passed, 0 failed.
+40 tests, 40 passed, 0 failed (28 earlier + 12 in `tests/photographer.test.ts`, run 2026-12-08 after the photographer integration).
+
+Photographer (12): grade ordering natural < punchy, hybrid raises one element, positive scene sentences; punchy blocked for health/real estate; concept look rules; `resolveLook` override/refusal/fallback; chosen look reaches the scene prompt, the phase-D context and the renderer grade; context lists only allowed looks; schema B needs emotion + visual_proof; identity/politics rules present in prompts; schema F bounds; metric findings and overrides (never more lenient); blurry photo with a model "yes" → reshoot; phase F retry and fencing.
 
 Pipeline (11): full A→E flow; blocking questions stop before B; invalid JSON retried once with feedback; two invalid answers raise `PhaseFailed`; diversity/avoided-style violations sent back once; surviving violations mark review; unapproved price flagged and routed to a human; regeneration ×2 then template fallback; health (high risk) always human; cost cap stops generation; injected tags in the client request stay fenced.
 
@@ -16,6 +18,8 @@ Typecheck: `tsc --noEmit` clean (run with locally available `@types/node`).
 
 Passed on a throwaway PostgreSQL 16 with a stub of Supabase's `auth.uid()`:
 counts (14 / 25 / 4, one high-risk industry); avoided style cannot be suggested; job idempotency; cost grows, never past the cap, never negative; RLS — members see only their workspace, cannot insert into another, cross-workspace similarity only through `recent_competitor_concepts`.
+
+Look modes (`supabase/tests/look_modes_test.sql`, run after all migrations): default natural, hybrid requires emphasis, emphasis only on hybrid, unknown look rejected. Passed on a throwaway PostgreSQL 16.
 
 ## Not tested
 
