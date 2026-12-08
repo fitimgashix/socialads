@@ -70,7 +70,7 @@ export function ctx(over: Partial<CreativeContext> = {}): CreativeContext {
 export const OK_A = {
   objective: 'sales', audience: { who: 'Banorë të Prishtinës 20–45 vjeç', need: 'Darkë e shpejtë', objections: ['Vonesa e dërgesës'] },
   offer: { product_id: 'p1', benefit: 'Pica e freskët me dërgesa falas', terms: 'Vlen për porosi online' },
-  channels: ['meta_feed'], cta: 'Porosit tani', missing_fields: [], questions: [], assumptions: ['Audienca në Prishtinë'], confidence: 0.82, review_required: false,
+  channels: ['meta_feed'], cta: 'Porosit tani', missing_fields: [], questions: [], question_options: [], assumptions: ['Audienca në Prishtinë'], confidence: 0.82, review_required: false,
 };
 export const OK_B = {
   communication_problem: 'Njerëzit nuk dinë që dërgesa është falas', insight: 'Mbrëmjet e javës duan zgjidhje pa mundim',

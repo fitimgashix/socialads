@@ -27,8 +27,13 @@ Last updated: 2026-12-08
 | Product / person identity, no political ads | ✅ prompt, 🟡 checks | Base, D and E prompts. A pixel colour-drift check inside the product mask needs the renderer. |
 | Phase F "Vlerëso fotografinë" | ✅ code, ⬜ analyzer | `critiquePhoto` + metric overrides tested with a fixed analyzer. `PhotoAnalyzer` (Sharp stats + Laplacian) not implemented; thresholds initial. No table for stored critiques yet (needs the app's credit ledger). |
 | DB: look on `style_choices` | ✅ | Migration `20261208000002`, SQL test. |
-| Prompt version | ✅ | `2026-12-08.2`. |
 
+| Tap-to-answer brief questions | ✅ | `question_options`; numbers in options must come from approved facts. |
+| Learned style/look preferences | ✅ | `preferences.ts`, fed into phases via `client_preferences`; needs `style_choices` history from the app. |
+| Plain Albanian client messages | ✅ | `client-messages.ts`: one title, one sentence, one action. |
+| Prompt version | ✅ | `2026-12-08.3`. |
+
+Retention plan for all modules: project doc `claude/CUSTOMER_VALUE_PLAN.md`.
 Design notes and the audit of the source prompt: project doc `claude/prompts/creative.director_v1.md`.
 
 ## Not done / known limitations

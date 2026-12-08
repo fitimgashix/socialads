@@ -5,10 +5,11 @@ import { PLACEMENTS, type PlacementId } from './data/placements.ts';
 import { DESIGN_STYLES } from './data/styles.ts';
 import { backgroundSentence, gradeFor, lookAllowed, LOOK_MODES, type GradeParams } from './data/looks.ts';
 import { applyMetricOverrides, type PhotoAnalyzer } from './photo-critique.ts';
+import { preferredLook, rankStyles, type StyleChoiceRecord } from './preferences.ts';
 import { runDeterministicChecks, type CheckResult, type RenderedVariant } from './checks.ts';
 import { buildPrompt } from './prompt-builder.ts';
 import type { ImageModelProvider, ProviderUsage, TextModelProvider } from './providers/types.ts';
-import { approvalRoute, checkAssetSpec, checkConcepts, checkSimilarity, type ApprovalRoute, type RecentConcept, type Violation } from './rules.ts';
+import { approvalRoute, checkAssetSpec, checkConcepts, checkSimilarity, checkUnsupportedNumbers, type ApprovalRoute, type RecentConcept, type Violation } from './rules.ts';
 import { parseModelJson, validatePhase, type AssetSpec, type Channel, type LookEmphasis, type LookMode, type Phase, type PhaseABrief, type PhaseBStrategy, type PhaseCConcepts, type PhaseDSpec, type PhaseECheck, type PhaseOutputs } from './schemas.ts';
 
 export interface CreativeContext {
@@ -23,6 +24,8 @@ export interface CreativeContext {
   ownerAllowsAutopilot: boolean;
   maxCostEur: number;
   recentCompetitorConcepts: RecentConcept[];
+  /** This business's own picker history (style_choices), newest first. Optional. */
+  styleHistory?: StyleChoiceRecord[];
 }
 
 export interface Renderer {
@@ -73,6 +76,10 @@ export function phaseContext(ctx: CreativeContext, industry: IndustryProfile, ex
     allowed_styles: DESIGN_STYLES.filter((s) => s.id !== industry.avoidStyle).map((s) => ({ id: s.id, name: s.technicalName, visual: s.visual, caution: s.caution })),
     placements: ctx.channels.map((c) => PLACEMENTS[c]),
     allowed_looks: LOOK_MODES.filter((l) => lookAllowed(l.id, ctx.industryId)).map((l) => l.id),
+    client_preferences: {
+      styles_in_order: rankStyles(ctx.industryId, ctx.styleHistory ?? []).slice(0, 4).map((r) => r.style_id),
+      look: preferredLook(ctx.industryId, ctx.styleHistory ?? []),
+    },
     ...extra,
   };
 }
@@ -127,7 +134,11 @@ export async function planConcepts(request: string, ctx: CreativeContext, deps: 
   const cost = new CostTracker(ctx.maxCostEur);
   const base = phaseContext(ctx, industry);
 
-  const brief = await runPhase('A', base, request, deps, cost);
+  const factsText = [...ctx.brandBrain.facts, ctx.offer?.description ?? '', ctx.offer?.terms ?? '', ...(ctx.offer?.approvedPrices ?? []), ...ctx.catalog.map((c) => `${c.name} ${c.price ?? ''}`)].join(' ');
+  const brief = await runPhase('A', base, request, deps, cost, (a: PhaseABrief) => [
+    ...(a.question_options.length > a.questions.length ? [{ code: 'options_without_question', message: 'question_options ka më shumë lista se pyetje.' }] : []),
+    ...a.question_options.flatMap((opts, i) => checkUnsupportedNumbers(opts.join(' '), factsText).map((v) => ({ ...v, path: `question_options[${i}]` }))),
+  ]);
   if (brief.output.questions.length > 0) return { status: 'needs_input', brief, cost };
 
   const strategy = await runPhase('B', { ...base, brief: brief.output }, request, deps, cost, (s: PhaseBStrategy) => {
@@ -277,4 +288,9 @@ export async function critiquePhoto(req: CritiqueRequest, ctx: Pick<CreativeCont
   };
   const run = await runPhase('F', context, 'Vlerëso këtë fotografi.', { text: deps.text } as Deps, cost, () => [], [req.image]);
   return { critique: applyMetricOverrides(run.output, metrics, req.placement), metrics, attempts: run.attempts, promptVersion: run.promptVersion, cost };
+}
+
+/** Questions with tap-to-answer choices, ready for the UI. */
+export function briefQuestions(brief: PhaseABrief): { text: string; options: string[] }[] {
+  return brief.questions.map((text, i) => ({ text, options: brief.question_options[i] ?? [] }));
 }

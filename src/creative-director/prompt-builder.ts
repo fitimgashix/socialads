@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Phase } from './schemas.ts';
 
-const PROMPT_VERSION = '2026-12-08.2';
+const PROMPT_VERSION = '2026-12-08.3';
 const dir = new URL('./prompts/', import.meta.url);
 const cache = new Map<string, string>();
 

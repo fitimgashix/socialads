@@ -16,6 +16,8 @@ export interface PhaseABrief {
   cta: string;
   missing_fields: string[];
   questions: string[];
+  /** Tap-to-answer choices per question (same index as `questions`); empty list = free text. */
+  question_options: string[][];
   assumptions: string[];
   confidence: number;
   review_required: boolean;
@@ -148,6 +150,7 @@ export const SCHEMAS = {
     cta: str({ min: 1 }),
     missing_fields: arr(str()),
     questions: arr(str(), { max: 3 }),
+    question_options: arr(arr(maxLen(40), { max: 4 }), { max: 3 }),
     assumptions: arr(str()),
     ...meta,
   }),

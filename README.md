@@ -21,6 +21,8 @@ form + Brand Brain + industry profile
 - **Photographic look** (from the photographer master prompt): the client picks *Natyrale* (default), *Me impakt* or *Hibride* (+ one emphasis). Code turns it into grade parameters for the renderer and one positive sentence for the scene prompt; *Me impakt* is not offered to health and real estate.
 - **Strategy before style:** phase B also fixes the emotion and the *visual proof* (the real detail the image must show).
 - **Identity rules:** the business's product photo is composited unchanged; people keep face, age, skin tone and body; no political or social-issue ads.
+- **Easy for the client:** brief questions come with tap-to-answer choices (invented prices in choices are rejected); every outcome has a plain Albanian message with one next action (`client-messages.ts`).
+- **Learns the client:** `preferences.ts` ranks styles and looks from the business's own picks and rejections (decay over 60 days, one pick never overrides industry defaults); one concept follows the client's taste, two bring something new.
 - **"Vlerëso fotografinë" (phase F):** the model critiques an owner's photo in plain Albanian (max 3 fixes, auto-fix or reshoot); measured resolution, sharpness and exposure can only make the verdict stricter.
 
 ## Layout
