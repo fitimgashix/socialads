@@ -1,0 +1,20 @@
+{
+  "name": "socialads",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Social Ads AI — AI marketing platform. Module 1: Creative Director pipeline.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.6"
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types --test --test-reporter=spec tests/*.test.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "seed:generate": "node --experimental-strip-types scripts/generate-seed.ts",
+    "test:sql": "bash supabase/tests/run.sh"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "@types/node": "^22.0.0"
+  }
+}
